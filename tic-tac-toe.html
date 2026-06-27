@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tic-Tac-Toe (Hotseat + Unbeatable AI)</title>
+  <style>
+    :root{--bg:#f7fafc;--surface:#fff;--primary:#2563eb;--text:#111827;--muted:#6b7280}
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{background:var(--bg);color:var(--text);display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{background:var(--surface);padding:18px;border-radius:12px;box-shadow:0 6px 18px rgba(15,23,42,0.08);width:360px}
+    h1{font-size:1.25rem;margin:0 0 8px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+    .controls > *{font-size:0.9rem}
+    .mode-btn, .small{padding:6px 10px;border-radius:8px;border:1px solid #e5e7eb;background:white;cursor:pointer}
+    .mode-btn.active{background:var(--primary);color:white;border-color:var(--primary)}
+    .board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+    .cell{aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;font-size:2.5rem;background:#f3f4f6;border-radius:8px;cursor:pointer;border:2px solid transparent}
+    .cell:focus{outline:3px solid #93c5fd;outline-offset:2px}
+    .cell.disabled{cursor:default;opacity:0.9}
+    .info{display:flex;justify-content:space-between;align-items:center}
+    .btn{padding:8px 12px;border-radius:8px;border:none;background:var(--primary);color:white;cursor:pointer}
+    .muted{color:var(--muted)}
+    .footer{margin-top:12px;font-size:0.9rem;color:var(--muted)}
+    .scores{margin-top:8px}
+    .flex{display:flex;gap:8px;align-items:center}
+  </style>
+</head>
+<body>
+  <div class="card" role="application" aria-label="Tic Tac Toe game">
+    <h1>Tic‑Tac‑Toe — Hotseat & Unbeatable AI</h1>
+
+    <div class="controls" aria-hidden="false">
+      <div class="flex">
+        <button id="modeHotseat" class="mode-btn active">Hotseat</button>
+        <button id="modeAI" class="mode-btn">Vs AI</button>
+      </div>
+      <div class="flex">
+        <label class="muted">You:</label>
+        <button id="pickX" class="small">Play X</button>
+        <button id="pickO" class="small">Play O</button>
+      </div>
+      <div style="margin-left:auto">
+        <button id="reset" class="small">New Game</button>
+        <button id="resetScores" class="small">Reset Scores</button>
+      </div>
+    </div>
+
+    <div class="info">
+      <div id="status">Current: <span id="current">X</span></div>
+      <div class="muted">Turn: <span id="turnCount">0</span></div>
+    </div>
+
+    <div class="board" id="board" role="grid" aria-label="Tic Tac Toe board"></div>
+
+    <div class="scores">
+      <strong>Scores</strong>
+      <div id="scoreList" class="muted">
+        X: 0 • O: 0 • Draws: 0
+      </div>
+    </div>
+
+    <div class="footer">Controls: Click or press Enter/Space on a cell. In Vs AI mode, choose X/O to play first or let AI start.</div>
+  </div>
+
+  <script>
+    // Game state
+    const state = {
+      board: Array(9).fill(null),
+      current: 'X',
+      mode: 'hotseat', // 'hotseat' or 'ai'
+      human: 'X',
+      ai: 'O',
+      running: true,
+      turnCount: 0,
+      scores: {X:0,O:0,draws:0}
+    };
+
+    const winningLines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+    // DOM
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const currentEl = document.getElementById('current');
+    const turnEl = document.getElementById('turnCount');
+    const scoreEl = document.getElementById('scoreList');
+    const modeHotseatBtn = document.getElementById('modeHotseat');
+    const modeAIBtn = document.getElementById('modeAI');
+    const pickXBtn = document.getElementById('pickX');
+    const pickOBtn = document.getElementById('pickO');
+    const resetBtn = document.getElementById('reset');
+    const resetScoresBtn = document.getElementById('resetScores');
+
+    // initialize
+    function init(){
+      loadScores();
+      renderBoard();
+      attachControls();
+      updateUI();
+    }
+
+    function renderBoard(){
+      boardEl.innerHTML='';
+      state.board.forEach((cell,i)=>{
+        const btn = document.createElement('button');
+        btn.className = 'cell'+(cell? ' disabled':'');
+        btn.setAttribute('data-index', i);
+        btn.setAttribute('aria-label', cell? `Cell ${i+1} ${cell}` : `Cell ${i+1} empty`);
+        btn.setAttribute('role','button');
+        btn.tabIndex = 0;
+        btn.innerText = cell || '';
+        btn.addEventListener('click', onCellClick);
+        btn.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' ') { e.preventDefault(); onCellClick.call(btn,e); } });
+        boardEl.appendChild(btn);
+      });
+    }
+
+    function onCellClick(e){
+      if(!state.running) return;
+      const idx = parseInt(this.getAttribute('data-index'));
+      if(state.board[idx]) return; // occupied
+      makeMove(idx, state.current);
+      state.turnCount++;
+      updateUI();
+      const winner = checkWinner(state.board);
+      if(winner || isFull(state.board)) return endRound(winner);
+
+      if(state.mode==='ai' && state.current===state.ai) {
+        const move = bestMove(state.board, state.ai);
+        if(move!==-1){
+          setTimeout(()=>{ makeMove(move, state.ai); state.turnCount++; updateUI(); const w=checkWinner(state.board); if(w||isFull(state.board)) endRound(w); }, 180);
+        }
+      }
+    }
+
+    function makeMove(index, player){
+      if(state.board[index] || !state.running) return false;
+      state.board[index] = player;
+      // toggle current
+      state.current = (player==='X') ? 'O' : 'X';
+      renderBoard();
+      return true;
+    }
+
+    function checkWinner(b){
+      for(const [a,c,d] of winningLines){
+        if(b[a] && b[a]===b[c] && b[a]===b[d]) return b[a];
+      }
+      return null;
+    }
+
+    function isFull(b){ return b.every(Boolean); }
+
+    function endRound(winner){
+      state.running=false;
+      if(winner){ state.scores[winner] = (state.scores[winner]||0)+1; alert(`${winner} wins!`); }
+      else { state.scores.draws = (state.scores.draws||0)+1; alert(`Draw!`); }
+      saveScores();
+      updateUI();
+    }
+
+    // Minimax AI
+    function bestMove(board, aiPlayer){
+      // immediate win/block checks can speed up
+      const avail = board.map((v,i)=>v?null:i).filter(v=>v!==null);
+      if(avail.length===0) return -1;
+      let bestScore = -Infinity; let move = -1;
+      for(const i of avail){
+        const copy = board.slice(); copy[i]=aiPlayer;
+        const score = minimax(copy, false, aiPlayer, aiPlayer=== 'X' ? 'O' : 'X');
+        if(score>bestScore){ bestScore=score; move=i; }
+      }
+      return move;
+    }
+
+    function minimax(board, isMaximizing, aiPlayer, human){
+      const winner = checkWinner(board);
+      if(winner===aiPlayer) return 10;
+      if(winner===human) return -10;
+      if(isFull(board)) return 0;
+
+      const avail = board.map((v,i)=>v?null:i).filter(v=>v!==null);
+      if(isMaximizing){
+        let best = -Infinity;
+        for(const i of avail){ board[i]=aiPlayer; best = Math.max(best, minimax(board, false, aiPlayer, human)); board[i]=null; }
+        return best - (9 - avail.length) * 0.01; // slight prefer faster wins
+      } else {
+        let best = Infinity;
+        for(const i of avail){ board[i]=human; best = Math.min(best, minimax(board, true, aiPlayer, human)); board[i]=null; }
+        return best + (9 - avail.length) * 0.01;
+      }
+    }
+
+    // Controls
+    function attachControls(){
+      modeHotseatBtn.addEventListener('click', ()=>{ state.mode='hotseat'; modeHotseatBtn.classList.add('active'); modeAIBtn.classList.remove('active'); resetGame(); });
+      modeAIBtn.addEventListener('click', ()=>{ state.mode='ai'; modeAIBtn.classList.add('active'); modeHotseatBtn.classList.remove('active'); resetGame(); });
+      pickXBtn.addEventListener('click', ()=>{ state.human='X'; state.ai='O'; pickXBtn.disabled=true; pickOBtn.disabled=false; resetGame(); });
+      pickOBtn.addEventListener('click', ()=>{ state.human='O'; state.ai='X'; pickOBtn.disabled=true; pickXBtn.disabled=false; resetGame(); });
+      resetBtn.addEventListener('click', resetGame);
+      resetScoresBtn.addEventListener('click', ()=>{ state.scores={X:0,O:0,draws:0}; saveScores(); updateUI(); });
+    }
+
+    function resetGame(){
+      state.board = Array(9).fill(null);
+      state.running = true;
+      state.turnCount = 0;
+      // default current: X always starts
+      state.current = 'X';
+      // if vs AI and AI is X, let AI make the first move
+      renderBoard(); updateUI();
+      if(state.mode==='ai' && state.ai==='X'){
+        const m = bestMove(state.board, state.ai);
+        if(m!==-1){ setTimeout(()=>{ makeMove(m, state.ai); renderBoard(); updateUI(); }, 180); }
+      }
+    }
+
+    function updateUI(){
+      currentEl.textContent = state.current;
+      turnEl.textContent = state.turnCount;
+      scoreEl.textContent = `X: ${state.scores.X||0} • O: ${state.scores.O||0} • Draws: ${state.scores.draws||0}`;
+      // toggle pick buttons
+      pickXBtn.disabled = (state.human==='X'); pickOBtn.disabled = (state.human==='O');
+      // update board render already handled by renderBoard
+    }
+
+    // persistence
+    function saveScores(){ try{ localStorage.setItem('ttt_scores', JSON.stringify(state.scores)); }catch(e){} }
+    function loadScores(){ try{ const s=JSON.parse(localStorage.getItem('ttt_scores')||'null'); if(s){ state.scores=s; } }catch(e){} }
+
+    // Start
+    init();
+
+    // expose for debugging
+    window._ttt = {state, resetGame, bestMove};
+  </script>
+</body>
+</html>

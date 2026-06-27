@@ -32,9 +32,9 @@ A responsive and accessible Memory (Concentration) card game built with HTML, CS
 ## Development
 
 1. Clone the repository
-2. Open `memory-game.html` in a web browser
+2. Open `memory-game.html` or `tic-tac-toe.html` in a web browser
 3. Or serve using a local HTTP server:
    ```bash
    python3 -m http.server 8000
    ```
-4. Visit `http://localhost:8000/memory-game.html`
+4. Visit `http://localhost:8000/memory-game.html` or `http://localhost:8000/tic-tac-toe.html`
